@@ -5,7 +5,7 @@ torchrun \
     train_ddp_one_model.py \
     --lora \
     --lora_r 64 \
-    --lora_alpha 128 \
+    --lora_alpha 64 \
     --model_name apple/FastVLM-0.5B \
     --model_backbone "llava_qwen2" \
     --bf16 \
@@ -17,7 +17,7 @@ torchrun \
     --dataset_split "original" \
     --image_dir "/home/gdi-user/enguyen/research_vllm/test/VLM_Embed/vlm2vec_train/MMEB-train" \
     --output_dir "training/MRL_fastVLM_cls" \
-    --per_device_train_batch_size 16 \
+    --per_device_train_batch_size 32 \
     --gradient_accumulation_steps 2 \
     --kd_loss_type "mrl" \
     --lr_scheduler_type cosine \

@@ -51,7 +51,7 @@ torchrun \
     --dataset_split original \
     --image_dir "./vlm2vec_train/MMEB-train" \
     --output_dir training/AdaptiveMRL_fastVLM_ret \
-    --per_device_train_batch_size 16 \
+    --per_device_train_batch_size 32 \
     --gradient_accumulation_steps 1 \
     --learning_rate 3e-5 \
     --num_train_epochs 2 \

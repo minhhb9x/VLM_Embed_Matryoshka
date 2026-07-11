@@ -68,29 +68,31 @@ class AdaptiveLaplacianOnlyStage1Loss(nn.Module):
         return out
 
     def compute_laplacian(self, z: Tensor, tau: float, top_k: Optional[int] = None) -> Tensor:
+        n = z.size(0)
+        if n < 2:
+            return torch.zeros((n, n), device=z.device, dtype=z.dtype)
         z = F.normalize(z, p=2, dim=-1, eps=self.spectrum_kl_eps)
         sim = z @ z.t()
-        adj = torch.exp(sim / max(tau, self.spectrum_kl_eps))
+        eye_bool = torch.eye(n, device=sim.device, dtype=torch.bool)
+        sim_max = sim.masked_fill(eye_bool, float("-inf")).max()
+        adj = torch.exp((sim - sim_max) / max(tau, self.spectrum_kl_eps)).masked_fill(eye_bool, 0.0)
         if top_k is not None:
-            top_k = max(1, min(int(top_k), adj.size(-1)))
+            top_k = max(1, min(int(top_k), n - 1))
             keep_idx = torch.topk(adj, k=top_k, dim=-1, largest=True, sorted=False).indices
             keep_mask = torch.zeros_like(adj, dtype=torch.bool)
             keep_mask.scatter_(dim=-1, index=keep_idx, value=True)
-            keep_mask = keep_mask | keep_mask.t()
+            keep_mask = (keep_mask | keep_mask.t()) & (~eye_bool)
             adj = adj * keep_mask.to(adj.dtype)
         degree = adj.sum(dim=-1)
         d_inv = torch.rsqrt(degree + self.spectrum_kl_eps)
-        eye = torch.eye(adj.size(0), device=adj.device, dtype=adj.dtype)
+        eye = torch.eye(n, device=adj.device, dtype=adj.dtype)
         return eye - (d_inv[:, None] * adj * d_inv[None, :])
 
-    def compute_spectrum(self, laplacian: Tensor, k_eig: int) -> Tensor:
+    def compute_spectrum(self, laplacian: Tensor, k_eig: Optional[int] = None) -> Tensor:
         eigvals = torch.linalg.eigh(
             laplacian.float() if laplacian.dtype in (torch.bfloat16, torch.float16) else laplacian
-        ).eigenvalues
-        eigvals = eigvals.clamp_min(self.spectrum_kl_eps)
-        k_eff = max(1, min(int(k_eig), eigvals.numel()))
-        low = eigvals[:k_eff]
-        return (low / (low.sum() + self.spectrum_kl_eps)).clamp_min(self.spectrum_kl_eps)
+        ).eigenvalues.clamp_min(self.spectrum_kl_eps)
+        return (eigvals / (eigvals.sum() + self.spectrum_kl_eps)).clamp_min(self.spectrum_kl_eps)
 
     def spectral_loss(self, z_small: Tensor, z_large: Tensor) -> Tensor:
         p_small = self.compute_spectrum(

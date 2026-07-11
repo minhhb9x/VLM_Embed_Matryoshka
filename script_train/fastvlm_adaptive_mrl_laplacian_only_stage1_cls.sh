@@ -5,7 +5,7 @@ torchrun \
     train_ddp_one_model.py \
     --lora \
     --lora_r 64 \
-    --lora_alpha 128 \
+    --lora_alpha 64 \
     --lora_dropout 0.05 \
     --model_name apple/FastVLM-0.5B \
     --model_backbone llava_qwen2 \
@@ -19,10 +19,10 @@ torchrun \
     --dataset_split original \
     --image_dir "/home/gdi-user/enguyen/research_vllm/test/VLM_Embed/vlm2vec_train/MMEB-train" \
     --output_dir training/AdaptiveMRL_fastVLM_cls_laplacian_only \
-    --per_device_train_batch_size 16 \
+    --per_device_train_batch_size 32 \
     --gradient_accumulation_steps 1 \
-    --learning_rate 5e-5 \
-    --num_train_epochs 2 \
+    --learning_rate 1e-4 \
+    --num_train_epochs 1 \
     --save_total_limit 5 \
     --logging_steps 1 \
     --save_strategy epoch \
@@ -34,8 +34,6 @@ torchrun \
     --image_resolution mid \
     --kd_loss_type adaptive_mrl_laplacian_only \
     --nested_dims 64 128 256 512 768 896 \
-    --spectrum_kl_weight 0.35 \
+    --spectrum_kl_weight 0.3 \
     --laplacian_tau 0.07 \
-    --laplacian_k_eig 16 \
-    --laplacian_top_k -1 \
-    --laplacian_pair_weights "896->768:1.0,768->512:1.0,512->256:1.0,256->128:0.9,128->64:0.8"
+    --laplacian_top_k -1

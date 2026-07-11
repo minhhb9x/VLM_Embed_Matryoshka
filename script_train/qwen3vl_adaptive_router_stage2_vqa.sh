@@ -4,7 +4,7 @@ torchrun \
     --master_port=29501 \
     train_ddp_one_model.py \
     --lora \
-    --lora_r 16 \
+    --lora_r 64 \
     --lora_alpha 64 \
     --model_name Qwen/Qwen3-VL-Embedding-2B \
     --model_backbone qwen3_vl \

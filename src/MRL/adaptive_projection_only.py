@@ -57,24 +57,43 @@ class AdaptiveProjectionOnlyStage1Loss(nn.Module):
             raise RuntimeError("Model missing `matryoshka_proj_bank`. Attach it before stage1 training.")
         return model.matryoshka_proj_bank.project(x[:, :src_dim], src_dim=src_dim, dst_dim=dim)
 
-    def _cross_alignment_l1(self, model, qry: Tensor, pos: Tensor, target: Tensor, dim: int, bigger_dim: Optional[int] = None):
+    def _cross_alignment_l1(self, model, qry: Tensor, pos: Tensor, target: Tensor, dim: int, bigger_dim: Optional[int] = None, temperature: float = 0.9) -> Tensor:
         if bigger_dim is None:
             bigger_dim = dim
-        q_dim = F.normalize(self._project_to_dim(model, qry, dim, src_dim=bigger_dim), p=2, dim=-1)
-        p_dim = F.normalize(self._project_to_dim(model, pos, dim, src_dim=bigger_dim), p=2, dim=-1)
-        logits = (q_dim @ p_dim.t()) / self.temperature
-        contrastive = F.cross_entropy(logits, target)
 
         q_small = F.normalize(qry[:, :dim], p=2, dim=-1)
-        p_from_big = F.normalize(self._project_to_dim(model, pos, dim, src_dim=bigger_dim), p=2, dim=-1)
-        cosine_map_1 = q_small @ p_from_big.t()
-
-        q_from_big = F.normalize(self._project_to_dim(model, qry, dim, src_dim=bigger_dim), p=2, dim=-1)
         p_small = F.normalize(pos[:, :dim], p=2, dim=-1)
-        cosine_map_2 = q_from_big @ p_small.t()
+        q_from_big = F.normalize(self._project_to_dim(model, qry, dim, src_dim=bigger_dim), p=2, dim=-1)
+        p_from_big = F.normalize(self._project_to_dim(model, pos, dim, src_dim=bigger_dim), p=2, dim=-1)
 
-        l1_consistency = F.l1_loss(cosine_map_1, cosine_map_2)
-        return contrastive, l1_consistency
+        logits_1 = (q_from_big @ p_small.t()) / temperature
+        l1 = F.cross_entropy(logits_1, target, reduction="none")
+
+        p_from_big_pos = p_from_big[target] if p_from_big.size(0) != q_small.size(0) else p_from_big
+        qry_target = torch.arange(q_small.size(0), device=qry.device, dtype=torch.long)
+        logits_2 = (p_from_big_pos @ q_small.t()) / temperature
+        l2 = F.cross_entropy(logits_2, qry_target, reduction="none")
+
+        return F.l1_loss(l1, l2)
+
+    def _base_mrl_contrastive_loss(
+        self,
+        qry_full: Tensor,
+        pos_full: Tensor,
+        target: Tensor,
+        dims: List[int],
+    ) -> Tuple[Tensor, Dict[str, Tensor]]:
+        """Standard MRL contrastive CE directly on prefix slices qry[:, :dim] vs pos[:, :dim]."""
+        dim_losses = []
+        dim_metrics: Dict[str, Tensor] = {}
+        for dim in dims:
+            q = F.normalize(qry_full[:, :dim], p=2, dim=-1)
+            p = F.normalize(pos_full[:, :dim], p=2, dim=-1)
+            logits = (q @ p.t()) / self.temperature
+            loss_dim = F.cross_entropy(logits, target)
+            dim_losses.append(loss_dim)
+            dim_metrics[f"base_mrl_dim_{dim}"] = loss_dim.detach()
+        return torch.stack(dim_losses).mean(), dim_metrics
 
     def _resolve_dims(self, full_dim: int) -> List[int]:
         valid_dims = [d for d in self.nested_dims if d <= full_dim]
@@ -167,11 +186,15 @@ class AdaptiveProjectionOnlyStage1Loss(nn.Module):
 
         metrics: Dict[str, Tensor] = {}
         if not stage_pairs:
-            align_ce, align_l1 = self._cross_alignment_l1(model, qry_full, pos_full, target, desc_dims[0], desc_dims[0])
-            weighted_align = align_ce + self.full_dim_l1_weight * align_l1
-            metrics["loss"] = weighted_align
-            metrics["total_loss"] = weighted_align.detach()
-            metrics["contrastive_loss"] = weighted_align.detach()
+            align_l1 = self._cross_alignment_l1(model, qry_full, pos_full, target, desc_dims[0], desc_dims[0])
+            base_mrl_loss, base_mrl_metrics = self._base_mrl_contrastive_loss(qry_full, pos_full, target, valid_dims)
+            weighted_align = self.full_dim_l1_weight * align_l1
+            total_loss = base_mrl_loss + weighted_align
+            metrics.update(base_mrl_metrics)
+            metrics["loss"] = total_loss
+            metrics["total_loss"] = total_loss.detach()
+            metrics["contrastive_loss"] = base_mrl_loss.detach()
+            metrics["base_mrl_loss"] = base_mrl_loss.detach()
             metrics["align_loss"] = weighted_align.detach()
             metrics["orthogonal_loss"] = torch.zeros_like(weighted_align).detach()
             metrics["spectrum_kl_loss"] = torch.zeros_like(weighted_align).detach()
@@ -181,9 +204,9 @@ class AdaptiveProjectionOnlyStage1Loss(nn.Module):
         losses, align_losses, orth_losses = [], [], []
         for idx in self._resolve_selected_stage_ids(stage_pairs):
             teacher_dim, student_dim = stage_pairs[idx]
-            align_ce, align_l1 = self._cross_alignment_l1(model, qry_full, pos_full, target, student_dim, teacher_dim)
+            align_l1 = self._cross_alignment_l1(model, qry_full, pos_full, target, student_dim, teacher_dim)
             l1_weight = self.dim_align_l1_weights.get(student_dim, self.align_l1_weight)
-            weighted_align = align_ce + l1_weight * align_l1
+            weighted_align = l1_weight * align_l1
             projection_weight = self._resolve_pair_weight(self.projection_weights, teacher_dim, student_dim, 1.0)
 
             if hasattr(model, "matryoshka_proj_bank") and not getattr(model.matryoshka_proj_bank, "use_orthogonal_parametrization", False):
@@ -196,13 +219,16 @@ class AdaptiveProjectionOnlyStage1Loss(nn.Module):
             align_losses.append(weighted_align)
             orth_losses.append(orth_loss)
 
-        final_loss = torch.stack(losses).mean()
+        base_mrl_loss, base_mrl_metrics = self._base_mrl_contrastive_loss(qry_full, pos_full, target, valid_dims)
+        metrics.update(base_mrl_metrics)
+        final_loss = torch.stack(losses).mean() + base_mrl_loss
         if hasattr(model, "matryoshka_proj_bank"):
             final_loss = final_loss + model.matryoshka_proj_bank.zero_weight_ddp_param_touch()
         metrics["loss"] = final_loss
         metrics["total_loss"] = final_loss.detach()
-        metrics["contrastive_loss"] = torch.stack(align_losses).mean()
-        metrics["align_loss"] = metrics["contrastive_loss"].detach()
+        metrics["contrastive_loss"] = base_mrl_loss.detach()
+        metrics["base_mrl_loss"] = base_mrl_loss.detach()
+        metrics["align_loss"] = torch.stack(align_losses).mean().detach()
         metrics["orthogonal_loss"] = torch.stack(orth_losses).mean().detach()
         metrics["spectrum_kl_loss"] = torch.zeros_like(final_loss).detach()
         metrics["spectrum_kl_weight"] = torch.tensor(0.0, device=final_loss.device)

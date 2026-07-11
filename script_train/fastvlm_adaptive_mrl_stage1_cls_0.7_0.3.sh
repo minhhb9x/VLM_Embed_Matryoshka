@@ -32,12 +32,11 @@ fi
 
 torchrun \
     --standalone \
-    --nproc_per_node=1 \
-    --master_port=29512 \
+    --nproc_per_node=8 \
     train_ddp_one_model.py \
     --lora \
     --lora_r 64 \
-    --lora_alpha 128 \
+    --lora_alpha 64 \
     --lora_dropout 0.05 \
     --model_name apple/FastVLM-0.5B \
     --model_backbone llava_qwen2 \
@@ -50,10 +49,10 @@ torchrun \
     --dataset_split original \
     --image_dir "/home/gdi-user/enguyen/research_vllm/test/VLM_Embed/vlm2vec_train/MMEB-train" \
     --output_dir training/fastvlm_adaptive_mrl_stage1_cls_0.7_0.3 \
-    --per_device_train_batch_size 16 \
+    --per_device_train_batch_size 32 \
     --gradient_accumulation_steps 1 \
-    --learning_rate 5e-5 \
-    --num_train_epochs 2 \
+    --learning_rate 1e-4 \
+    --num_train_epochs 1 \
     --save_total_limit 5 \
     --logging_steps 1 \
     --save_strategy epoch \
@@ -69,13 +68,9 @@ torchrun \
     --stage1_projection_spec "896->768,768->512,512->256,256->128,128->64" \
     --align_l1_weight 0.7 \
     --full_dim_l1_weight 0.0 \
-    --align_l1_weights "64:0.7,128:0.7,256:0.7,512:0.7,768:0.7" \
     --orthogonal_weight 0.001 \
     --projection_orthogonal_map "" \
     --spectrum_kl_weight 0.3 \
     --spectrum_loss_type laplacian_kl \
     --laplacian_tau 0.07 \
-    --laplacian_k_eig 16 \
-    --laplacian_top_k -1 \
-    --spectrum_kl_pair_weights "896->768:0.8,768->512:1.0,512->256:1.2,256->128:1.0,128->64:0.8" \
-    --laplacian_pair_weights "896->768:1.0,768->512:1.0,512->256:1.0,256->128:0.9,128->64:0.8"
+    --laplacian_top_k -1

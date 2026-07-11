@@ -8,3 +8,4 @@ vlm
 training/
 MMEB-evaloutputs/
 eval_images/
+build/

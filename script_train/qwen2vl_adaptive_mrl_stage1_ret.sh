@@ -4,7 +4,7 @@ torchrun \
     --master_port=29500 \
     train_ddp_one_model.py \
     --lora \
-    --lora_r 16 \
+    --lora_r 64 \
     --lora_alpha 64 \
     --model_name raghavlite/B3_Qwen2_2B \
     --model_backbone qwen2_vl \
@@ -17,7 +17,7 @@ torchrun \
     --dataset_split original \
     --image_dir "./MMEB-train" \
     --output_dir ./training/AdaptiveMRL_Qwen2_ret \
-    --per_device_train_batch_size 32 \
+    --per_device_train_batch_size 16 \
     --gradient_accumulation_steps 1 \
     --learning_rate 3e-5 \
     --num_train_epochs 2 \

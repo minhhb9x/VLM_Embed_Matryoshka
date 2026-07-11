@@ -5,7 +5,7 @@ torchrun \
     train_ddp_one_model.py \
     --lora \
     --lora_r 64 \
-    --lora_alpha 128 \
+    --lora_alpha 64 \
     --lora_dropout 0.05 \
     --model_name apple/FastVLM-0.5B \
     --model_backbone llava_qwen2 \
@@ -19,10 +19,10 @@ torchrun \
     --dataset_split original \
     --image_dir "/home/gdi-user/enguyen/research_vllm/test/VLM_Embed/vlm2vec_train/MMEB-train" \
     --output_dir training/AdaptiveMRL_fastVLM_cls_projection_only \
-    --per_device_train_batch_size 16 \
+    --per_device_train_batch_size 32 \
     --gradient_accumulation_steps 1 \
-    --learning_rate 5e-5 \
-    --num_train_epochs 2 \
+    --learning_rate 1e-4 \
+    --num_train_epochs 1 \
     --save_total_limit 5 \
     --logging_steps 1 \
     --save_strategy epoch \
@@ -38,6 +38,5 @@ torchrun \
     --stage1_projection_spec "896->768,768->512,512->256,256->128,128->64" \
     --align_l1_weight 1.0 \
     --full_dim_l1_weight 0.0 \
-    --align_l1_weights "64:0.7,128:0.7,256:0.7,512:0.7,768:0.7" \
     --orthogonal_weight 0.001 \
     --projection_orthogonal_map ""

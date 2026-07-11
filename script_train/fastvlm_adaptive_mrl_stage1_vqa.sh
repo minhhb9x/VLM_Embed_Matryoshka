@@ -5,7 +5,7 @@ torchrun \
     train_ddp_one_model.py \
     --lora \
     --lora_r 64 \
-    --lora_alpha 128 \
+    --lora_alpha 64 \
     --model_name apple/FastVLM-0.5B \
     --model_backbone llava_qwen2 \
     --bf16 \

@@ -32,7 +32,7 @@ torchrun \
     train_ddp_one_model.py \
     --lora \
     --lora_r 64 \
-    --lora_alpha 128 \
+    --lora_alpha 64 \
     --lora_dropout 0.05 \
     --model_name Qwen/Qwen2-VL-2B \
     --model_backbone qwen2_vl \
@@ -46,7 +46,7 @@ torchrun \
     --dataset_split original \
     --image_dir "./MMEB-train" \
     --output_dir training/qwen2vl_stage1_vqa \
-    --per_device_train_batch_size 32 \
+    --per_device_train_batch_size 16 \
     --gradient_accumulation_steps 1 \
     --learning_rate 5e-5 \
     --num_train_epochs 2 \
